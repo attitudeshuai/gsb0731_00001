@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: whiteboard-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-whiteboard}
+      MYSQL_USER: ${MYSQL_USER:-whiteboard}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-whiteboard123}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      - whiteboard-net
+    ports:
+      - "3306:3306"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: whiteboard-backend
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-whiteboard}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-whiteboard}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-whiteboard123}
+      JWT_SECRET: ${JWT_SECRET:-your-jwt-secret-key-change-in-production-min-256-bits}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+    depends_on:
+      - mysql
+    networks:
+      - whiteboard-net
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: whiteboard-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - whiteboard-net
+    ports:
+      - "80:80"
+
+volumes:
+  mysql_data:
+
+networks:
+  whiteboard-net:
+    driver: bridge
