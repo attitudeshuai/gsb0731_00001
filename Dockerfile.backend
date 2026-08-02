@@ -1,0 +1,26 @@
+# ==== Stage 1: Build with Maven ====
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+
+# Cache dependencies first
+COPY backend/pom.xml .
+RUN mvn -q dependency:go-offline -B
+
+# Build application
+COPY backend/src ./src
+RUN mvn -q clean package -DskipTests -B
+
+# ==== Stage 2: Run with JRE ====
+FROM eclipse-temurin:17-jre AS runtime
+WORKDIR /app
+ENV TZ=UTC
+ENV JAVA_OPTS="-Duser.timezone=UTC"
+
+# Non-root user
+RUN groupadd -r appgrp && useradd -r -g appgrp appuser
+COPY --from=build /build/target/*.jar app.jar
+RUN chown appuser:appgrp app.jar
+USER appuser
+
+EXPOSE 8081
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
