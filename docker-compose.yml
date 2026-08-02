@@ -1,0 +1,65 @@
+version: "3.8"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: wb-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: whiteboard
+      MYSQL_USER: wbuser
+      MYSQL_PASSWORD: wbpass
+      TZ: UTC
+    command: --default-time-zone=+00:00 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      - wb-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-prootpass"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: wb-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whiteboard?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=utf8
+      SPRING_DATASOURCE_USERNAME: wbuser
+      SPRING_DATASOURCE_PASSWORD: wbpass
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      JWT_SECRET: c2VjdXJlLXNlY3JldC1rZXktZm9yLXdoaXRlYm9hcmQtYXBwLW1pbmltdW0tMzItYnl0ZXM=
+      JWT_EXPIRATION_MS: 86400000
+    networks:
+      - wb-net
+    expose:
+      - "8080"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: wb-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    networks:
+      - wb-net
+
+volumes:
+  mysql-data:
+
+networks:
+  wb-net:
+    driver: bridge
